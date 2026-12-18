@@ -20,12 +20,16 @@ string getArtifactTypeDescription(string artifactType) {
   artifactType = "container" and result = "a container image"
   or
   artifactType = "release" and result = "release assets"
+  or
+  artifactType = "npm" and result = "an npm package"
 }
 
 /** Gets a description of the provenance required for artifacts of type `artifactType`. */
 string getRequiredProvenanceDescription(string artifactType) {
   artifactType = ["container", "release"] and
   result = "GitHub artifact attestation for build provenance"
+  or
+  artifactType = "npm" and result = "npm provenance"
 }
 
 // Attestation steps
@@ -139,10 +143,10 @@ private predicate isBuildPushActionPush(UsesStep step) {
 }
 
 // Command lines
-/** Holds if `command` is an inline `gh release create` command line or GoReleaser `args`. */
+/** Holds if `command` is an inline publisher command line or GoReleaser `args`. */
 private predicate isPublisherCommandLine(string command) {
   exists(Run step | command = step.getScript().getACommand() |
-    command.regexpMatch("(?i)^\\s*gh\\s+release\\s+create\\s.*")
+    command.regexpMatch("(?i)^\\s*(?:npm|pnpm|gh\\s+release\\s+create)\\s.*")
   )
   or
   exists(UsesStep step |
@@ -233,6 +237,123 @@ private predicate isGhReleaseAssetCommand(Run step, string command) {
   )
 }
 
+// npm publishers
+/** Gets the value of `env:` variable `name`, ignoring case, in `env`. */
+bindingset[name]
+private string getEnvValue(Env env, string name) {
+  exists(string key |
+    result = env.getEnvVarValue(key).getValue().trim() and
+    key.toLowerCase() = name.toLowerCase()
+  )
+}
+
+/**
+ * Gets the value of `env:` variable `name`, ignoring case, for `step`, from the innermost of the
+ * step, job and workflow `env:` blocks that defines it.
+ */
+bindingset[name]
+private string getInScopeEnvValue(Step step, string name) {
+  result = getEnvValue(step.getEnv(), name)
+  or
+  not exists(getEnvValue(step.getEnv(), name)) and
+  (
+    result = getEnvValue(step.getEnclosingJob().getEnv(), name)
+    or
+    not exists(getEnvValue(step.getEnclosingJob().getEnv(), name)) and
+    result = getEnvValue(step.getEnclosingWorkflow().getEnv(), name)
+  )
+}
+
+/** Holds if `command` explicitly disables npm provenance. */
+private predicate disablesNpmProvenance(string command) {
+  getNormalizedCommandLine(command)
+      .regexpMatch("(?s).*\\s(?:--provenance=false|--no-provenance)(?:\\s.*)?")
+}
+
+/** Holds if `command` enables npm provenance without an explicit disabling flag. */
+private predicate enablesNpmProvenance(string command) {
+  getNormalizedCommandLine(command).regexpMatch("(?s).*\\s--provenance(?:=true)?(?:\\s.*)?") and
+  not disablesNpmProvenance(command)
+}
+
+/** Holds if the last dry-run option in `command` enables dry-run mode. */
+private predicate enablesNpmDryRun(string command) {
+  getNormalizedCommandLine(command)
+      .regexpCapture("(?s).*\\s(--(?:no-)?dry-run(?:=\\S*+)?(?:\\s++(?:true|false)(?=\\s|$))?).*", 1)
+      .regexpMatch("--dry-run(?:=true|\\s++true)?")
+}
+
+/** Holds if `command` in `step` runs `npm publish` or `pnpm publish` without enabling dry-run mode. */
+private predicate isNpmPublishCommand(Run step, string command) {
+  command = step.getScript().getACommand() and
+  getNormalizedCommandLine(command).regexpMatch("(?is)\\s*p?npm\\s++publish(?:\\s.*)?") and
+  not enablesNpmDryRun(command)
+}
+
+/** Holds if `step` enables npm provenance through `NPM_CONFIG_PROVENANCE` or `npm config set`. */
+private predicate enablesNpmProvenanceInStep(Run step) {
+  exists(string value |
+    value = getInScopeEnvValue(step, "NPM_CONFIG_PROVENANCE").toLowerCase() and
+    not value = ["", "false", "0"]
+  )
+  or
+  step.getScript()
+      .getRawScript()
+      .regexpMatch("(?is).*(?:\\bnpm_config_provenance=[\"']?(?:true|1)|\\bnpm\\s+config\\s+set\\s+provenance(?:=|\\s+)[\"']?true)\\b.*")
+}
+
+/** Holds if `registry` is on the runner or is GitHub Packages. Neither accepts npm provenance. */
+bindingset[registry]
+private predicate isNpmRegistryWithoutProvenance(string registry) {
+  registry
+      .regexpMatch("(?i)[\"']?(?:https?://)?(?:localhost|127\\.0\\.0\\.1|npm\\.pkg\\.github\\.com)(?:[:/].*)?")
+}
+
+/** Gets the `--registry` value passed on the npm command line `command`, if any. */
+private string getNpmCommandLineRegistry(string command) {
+  result =
+    getNormalizedCommandLine(command).regexpCapture("(?is).*\\s--registry(?:=|\\s++)(\\S++).*", 1)
+}
+
+/**
+ * Holds if `command` in `step` publishes to a registry that doesn't accept npm provenance. A
+ * `--registry` option overrides `NPM_CONFIG_REGISTRY`.
+ */
+private predicate publishesToNpmRegistryWithoutProvenance(Run step, string command) {
+  isNpmPublishCommand(step, command) and
+  (
+    isNpmRegistryWithoutProvenance(getNpmCommandLineRegistry(command))
+    or
+    not exists(getNpmCommandLineRegistry(command)) and
+    isNpmRegistryWithoutProvenance(getInScopeEnvValue(step, "NPM_CONFIG_REGISTRY"))
+  )
+}
+
+/** Holds if the source repository is known to be private or internal. */
+private predicate isNonPublicRepository() {
+  exists(string visibility | Config::repositoryDataModel(visibility, _) |
+    visibility.toLowerCase() = ["private", "internal"]
+  )
+}
+
+/**
+ * Holds if `command` in `step` publishes an npm package without npm provenance in the invocation
+ * with `oidc`. npm provenance is only available for public source repositories and registries
+ * that accept it. Trusted publishing generates provenance automatically when the job can request
+ * an OIDC token.
+ */
+private predicate isNpmPublishWithoutProvenance(Run step, string command, TInvocationOidc oidc) {
+  isNpmPublishCommand(step, command) and
+  not enablesNpmProvenance(command) and
+  not (enablesNpmProvenanceInStep(step) and not disablesNpmProvenance(command)) and
+  not publishesToNpmRegistryWithoutProvenance(step, command) and
+  not isNonPublicRepository() and
+  not (
+    mayReceiveIdTokenWrite(step.getEnclosingJob(), oidc) and
+    not disablesNpmProvenance(command)
+  )
+}
+
 /** Gets the type of an artifact published by `step`. */
 private string getAPublishedArtifactType(Step step) {
   (
@@ -247,6 +368,8 @@ private string getAPublishedArtifactType(Step step) {
     isGhReleaseAssetCommand(step, _)
   ) and
   result = "release"
+  or
+  isNpmPublishCommand(step, _) and result = "npm"
 }
 
 // Workflow traversal
@@ -334,6 +457,20 @@ private predicate hasStandaloneTrigger(Workflow workflow) {
 }
 
 /**
+ * Holds if `workflow` can run in an invocation with `oidc`, either on its own or along a chain of
+ * local reusable-workflow calls.
+ */
+private predicate hasInvocation(Workflow workflow, TInvocationOidc oidc) {
+  oidc = Standalone() and hasStandaloneTrigger(workflow)
+  or
+  exists(ExternalJob call, TInvocationOidc callerOidc |
+    call = getALocalCall(workflow) and
+    hasInvocation(call.getEnclosingWorkflow(), callerOidc) and
+    oidc = getCalleeOidc(call, callerOidc)
+  )
+}
+
+/**
  * Holds if `workflow` can run in an invocation with `oidc` that has no attestation in its
  * invocation tree, either on its own or along a chain of local reusable-workflow calls.
  */
@@ -367,6 +504,16 @@ class PublishStep extends Step {
   string getAnUnattestedArtifactType() {
     result = this.getAnArtifactType() and
     requiresProvenance(result) and
-    hasUnattestedInvocation(this.getEnclosingWorkflow(), _)
+    (
+      result = ["container", "release"] and
+      hasUnattestedInvocation(this.getEnclosingWorkflow(), _)
+      or
+      // Only npm provenance satisfies npm packages, so workflow attestations are not considered.
+      result = "npm" and
+      exists(TInvocationOidc oidc |
+        hasInvocation(this.getEnclosingWorkflow(), oidc) and
+        isNpmPublishWithoutProvenance(this, _, oidc)
+      )
+    )
   }
 }

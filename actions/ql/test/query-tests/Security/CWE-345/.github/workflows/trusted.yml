@@ -10,4 +10,4 @@ jobs:
     permissions: {}
     runs-on: ubuntu-latest
     steps:
-      - run: npm publish # $ MISSING: Alert
+      - run: npm publish # $ Alert

@@ -9,7 +9,9 @@
         // Container images need a GitHub artifact attestation for build provenance.
         ["container"],
         // Release assets need a GitHub artifact attestation for build provenance.
-        ["release"]
+        ["release"],
+        // npm packages need npm provenance. GitHub artifact attestations don't satisfy npm.
+        ["npm"]
       ]
     }
   ]

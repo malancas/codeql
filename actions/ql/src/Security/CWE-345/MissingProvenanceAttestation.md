@@ -6,16 +6,19 @@ The query is opt-in. It reports nothing unless a data extension for the `provena
 
 - `container`: container images need a GitHub artifact attestation for build provenance. The query recognizes `docker push`, `docker image push`, `docker buildx build --push`, and `docker/build-push-action` when `push` is not literal `false` or `outputs` sets `push=true`. Pushes to registries on `localhost` or `127.0.0.1` are ignored.
 - `release`: release assets need a GitHub artifact attestation for build provenance. The query recognizes `softprops/action-gh-release` with `files`, `ncipollo/release-action` with `artifacts`, `goreleaser/goreleaser-action` when `args` starts with `release` without `--snapshot`, `--prepare`, `--split`, a `--skip` list containing `publish`, or an enabled legacy `--skip-publish`, `gh release upload`, and `gh release create` with assets. In `gh release create`, the query ignores the tag, redirection targets, and the word after an option that might take a value. It looks for a file-like argument such as a path containing `/`, a glob, or a common archive, package, checksum, or signature file. It can miss assets after a standalone flag, such as `gh release create v1 --draft dist/app.tgz`, and does not recognize quoted paths with spaces, assets after `--`, or standalone shell expansions.
+- `npm`: npm packages published with `npm publish` or `pnpm publish` need npm provenance. GitHub artifact attestations don't satisfy this requirement. The query recognizes npm provenance enabled with `--provenance`, `NPM_CONFIG_PROVENANCE` from the innermost `env:` block that sets it, or `npm config set provenance true`, and possible npm or pnpm trusted publishing when the job can request an OIDC token. Publishes to registries on `localhost` or `127.0.0.1`, or to GitHub Packages, are ignored; a `--registry` option overrides `NPM_CONFIG_REGISTRY`. An enabled `--dry-run` is not reported. `publish` must immediately follow the command name. npm provenance requires a public source repository, so when the scan knows the repository is private or internal, npm and pnpm publishes are not reported.
 
 Docker Buildx can attach its own provenance to an image in the registry, for example with `provenance: mode=max`. That provenance is not a GitHub artifact attestation, so it does not satisfy this query.
 
 The query recognizes `actions/attest` and `actions/attest-build-provenance` when they generate build provenance or receive an explicit SLSA v1 provenance predicate. SBOM and other custom attestations don't count. `actions/attest` only generates provenance by default starting with v4. The query assumes refs without a recognizable major version (including commit SHAs) use the current action inputs and does not resolve expressions that select a mode or predicate type.
 
-An attestation counts anywhere in the publishing workflow, in a local composite action it calls, in a local reusable workflow it calls, or in a `workflow_run` follow-up that names the publishing workflow and can run on `completed` (explicitly or with no `types` filter). The query follows local reusable-workflow calls and tracks `id-token: write` separately for each caller. An external or unresolved reusable-workflow call, in the publishing workflow or in a follow-up, that may receive this permission could create an attestation, so that invocation is not reported. Script files, publishing steps inside composite actions, remote composite actions, attestations in workflows triggered by other events such as `release`, and computed values are not analyzed. This static check cannot prove that an attestation ran or that its subject matches the published artifact.
+An attestation counts anywhere in the publishing workflow, in a local composite action it calls, in a local reusable workflow it calls, or in a `workflow_run` follow-up that names the publishing workflow and can run on `completed` (explicitly or with no `types` filter). The query follows local reusable-workflow calls and tracks `id-token: write` separately for each caller. An external or unresolved reusable-workflow call, in the publishing workflow or in a follow-up, that may receive this permission could create an attestation, so that invocation is not reported. These workflow-level attestations apply to container images and release assets. Script files, publishing steps inside composite actions, remote composite actions, attestations in workflows triggered by other events such as `release`, and computed values are not analyzed. This static check cannot prove that an attestation ran or that its subject matches the published artifact.
 
 ## Recommendation
 
 Use `actions/attest-build-provenance` or `actions/attest` to create a GitHub build provenance attestation for the published artifact in the publishing workflow or in a local reusable workflow it calls. For container images, attest the pushed image digest. The attesting job needs `id-token: write` and `attestations: write`; grant them only to that job.
+
+For npm packages published from a public source repository, use `npm publish --provenance` or [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/#automatic-provenance-generation), which needs `id-token: write`.
 
 ## Example
 
@@ -69,7 +72,21 @@ With `docker/build-push-action`, use the action's `digest` output:
     push-to-registry: true
 ```
 
+For npm packages, enable npm provenance:
+
+```yaml
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - run: npm publish --provenance
+```
+
 ## References
 
 - GitHub Docs: [Using artifact attestations to establish provenance for builds](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations).
+- npm Docs: [Generating provenance statements](https://docs.npmjs.com/generating-provenance-statements).
 - GitHub Docs: [Customizing your advanced setup for code scanning: CodeQL model packs](https://docs.github.com/en/code-security/code-scanning/creating-an-advanced-setup-for-code-scanning/customizing-your-advanced-setup-for-code-scanning#codeql-model-packs).
