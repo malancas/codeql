@@ -7,7 +7,9 @@
       },
       "data": [
         // Container images need a GitHub artifact attestation for build provenance.
-        ["container"]
+        ["container"],
+        // Release assets need a GitHub artifact attestation for build provenance.
+        ["release"]
       ]
     }
   ]
