@@ -5,7 +5,7 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
-      - { run: npm publish } # $ MISSING: Alert
+      - { run: npm publish } # $ Alert
       - { run: docker push ghcr.io/example/app } # $ Alert
   delegate:
     uses: vendor/workflows/.github/workflows/attest.yml@v1
