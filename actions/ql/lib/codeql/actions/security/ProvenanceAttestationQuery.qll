@@ -18,11 +18,14 @@ private predicate requiresProvenance(string artifactType) {
 /** Gets a description of artifacts of type `artifactType`, such as `a container image`. */
 string getArtifactTypeDescription(string artifactType) {
   artifactType = "container" and result = "a container image"
+  or
+  artifactType = "release" and result = "release assets"
 }
 
 /** Gets a description of the provenance required for artifacts of type `artifactType`. */
 string getRequiredProvenanceDescription(string artifactType) {
-  artifactType = "container" and result = "GitHub artifact attestation for build provenance"
+  artifactType = ["container", "release"] and
+  result = "GitHub artifact attestation for build provenance"
 }
 
 // Attestation steps
@@ -135,6 +138,101 @@ private predicate isBuildPushActionPush(UsesStep step) {
   not mentionsLocalRegistry(step.getArgument(["tags", "outputs"]))
 }
 
+// Command lines
+/** Holds if `command` is an inline `gh release create` command line or GoReleaser `args`. */
+private predicate isPublisherCommandLine(string command) {
+  exists(Run step | command = step.getScript().getACommand() |
+    command.regexpMatch("(?i)^\\s*gh\\s+release\\s+create\\s.*")
+  )
+  or
+  exists(UsesStep step |
+    step.getCallee().toLowerCase() = "goreleaser/goreleaser-action" and
+    command = step.getArgument("args")
+  )
+}
+
+/**
+ * Gets `command` with quotes removed from quoted single words, other quoted text replaced by `""`,
+ * and any shell comment or arguments after a standalone `--` removed.
+ *
+ * Each regex consumes runs of characters, rather than one character per repetition, so
+ * long quoted words do not exhaust the regex engine's stack.
+ */
+private string getNormalizedCommandLine(string command) {
+  isPublisherCommandLine(command) and
+  result =
+    command
+        .regexpReplaceAll("\"([^\"\\\\\\s]*+)\"", "$1")
+        .regexpReplaceAll("'([^'\\s]*+)'", "$1")
+        .regexpReplaceAll("\"[^\"\\\\]*+(?:\\\\.[^\"\\\\]*+)*+\"|'[^']*+'", "\"\"")
+        .regexpReplaceAll("(?s)\\s(?:#|--(?:\\s|$)).*", "")
+}
+
+// Release publishers
+/** Holds if the GoReleaser arguments `args` skip publishing. */
+private predicate skipsGoReleaserPublish(string args) {
+  exists(string text | text = getNormalizedCommandLine(args) |
+    text.regexpMatch("(?is).*\\s--skip(?:=|\\s++)(?:[a-z0-9-]+,)*publish(?:,\\S*+)?(?:\\s.*)?")
+    or
+    // The last legacy `--skip-publish` option wins.
+    text.regexpCapture("(?s).*\\s(--skip-publish(?:=\\S*+)?)(?:\\s.*)?", 1)
+        .regexpMatch("--skip-publish(?:=(?:[1tT]|true|True|TRUE))?")
+  )
+}
+
+/**
+ * Holds if `args` runs the GoReleaser `release` command without skipping publishing. Snapshot,
+ * `--prepare` and `--split` builds don't publish.
+ */
+private predicate isGoReleaserPublishArgs(string args) {
+  exists(string text | text = getNormalizedCommandLine(args) |
+    text.regexpMatch("(?is)\\s*release(?:\\s.*)?") and
+    not text.regexpMatch("(?is).*\\s--(?:snapshot|prepare|split)(?:=true)?(?:\\s.*)?")
+  ) and
+  not skipsGoReleaserPublish(args)
+}
+
+/** Holds if `step` uses an action that uploads release assets. */
+private predicate isReleaseActionUpload(UsesStep step) {
+  exists(string action | action = step.getCallee().toLowerCase() |
+    action = "softprops/action-gh-release" and exists(step.getArgument("files"))
+    or
+    action = "ncipollo/release-action" and exists(step.getArgument("artifacts"))
+    or
+    action = "goreleaser/goreleaser-action" and isGoReleaserPublishArgs(step.getArgument("args"))
+  )
+}
+
+/**
+ * Holds if `gh release create` is passed an asset that looks like a file, such as
+ * `dist/app.tar.gz`, a glob or an archive or checksum file. The tag and any word after an option
+ * are ignored, because the option may take that word as its value.
+ */
+private predicate hasGhReleaseCreateAsset(string command) {
+  exists(string assets |
+    assets =
+      getNormalizedCommandLine(command)
+          // Keep escaped whitespace within words and ignore redirection targets.
+          .regexpReplaceAll("\\\\[ \\t]", "")
+          .regexpReplaceAll("(?:\\s+(?:[0-9]+)?|(?<=\\S))(?:>>?|<<?)\\s*\\S++", " ")
+          .regexpReplaceAll("\\s-[^\\s=]*+(?:=\\S*+|\\s++(?!-)\\S++)?", " ")
+          .regexpCapture("(?is)\\s*gh\\s+release\\s+create\\s++\\S++(.*)", 1) and
+    assets
+        .regexpFind("\\S++", _, _)
+        .regexpMatch("(?i)[^-$].*(?:[/*].*|\\.(?:zip|t?gz|tar|xz|bz2|zst|7z|deb|rpm|apk|dmg|pkg|msi|exe|jar|whl|appimage|sha256|sig|pem)|SUMS)")
+  )
+}
+
+/** Holds if `command` in `step` uploads assets to a GitHub release. */
+private predicate isGhReleaseAssetCommand(Run step, string command) {
+  command = step.getScript().getACommand() and
+  (
+    command.regexpMatch("(?i)^\\s*gh\\s+release\\s+upload\\b.*")
+    or
+    hasGhReleaseCreateAsset(command)
+  )
+}
+
 /** Gets the type of an artifact published by `step`. */
 private string getAPublishedArtifactType(Step step) {
   (
@@ -143,6 +241,12 @@ private string getAPublishedArtifactType(Step step) {
     isBuildPushActionPush(step)
   ) and
   result = "container"
+  or
+  (
+    isReleaseActionUpload(step) or
+    isGhReleaseAssetCommand(step, _)
+  ) and
+  result = "release"
 }
 
 // Workflow traversal

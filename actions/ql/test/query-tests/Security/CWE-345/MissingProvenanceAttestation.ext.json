@@ -6,7 +6,8 @@
         "extensible": "provenanceRequiredDataModel"
       },
       "data": [
-        ["container"]
+        ["container"],
+        ["release"]
       ]
     }
   ]

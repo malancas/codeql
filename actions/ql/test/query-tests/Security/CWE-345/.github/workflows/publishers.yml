@@ -56,11 +56,11 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      - { uses: softprops/action-gh-release@v2, with: { files: dist/app.tar.gz } } # $ MISSING: Alert
+      - { uses: softprops/action-gh-release@v2, with: { files: dist/app.tar.gz } } # $ Alert
       - uses: softprops/action-gh-release@v2
-      - { uses: ncipollo/release-action@v1, with: { artifacts: dist/app.tar.gz } } # $ MISSING: Alert
+      - { uses: ncipollo/release-action@v1, with: { artifacts: dist/app.tar.gz } } # $ Alert
       - uses: ncipollo/release-action@v1
-      - { uses: goreleaser/goreleaser-action@v6, with: { args: release --clean } } # $ MISSING: Alert
+      - { uses: goreleaser/goreleaser-action@v6, with: { args: release --clean } } # $ Alert
       - uses: goreleaser/goreleaser-action@v6
         with:
           args: build --snapshot --clean ${{ steps.goreleaser_id.outputs.id }}
@@ -73,29 +73,29 @@ jobs:
       - { uses: goreleaser/goreleaser-action@v6, with: { args: "release --skip=validate,publish,announce --clean" } }
       - { uses: goreleaser/goreleaser-action@v6, with: { args: 'release --skip "publish,sign"' } }
       - { uses: goreleaser/goreleaser-action@v6, with: { version: v1.26.2, args: release --skip-publish } }
-      - { uses: goreleaser/goreleaser-action@v6, with: { version: v1.26.2, args: release --skip-publish=true --skip-publish=false } } # $ MISSING: Alert
-      - { uses: goreleaser/goreleaser-action@v6, with: { args: "release --skip=validate,announce" } } # $ MISSING: Alert
-      - { uses: goreleaser/goreleaser-action@v6, with: { args: 'release --config="configs/check --skip=publish local.yml"' } } # $ MISSING: Alert
-      - { run: gh release upload v1.0 dist/app.tar.gz } # $ MISSING: Alert
-      - { run: gh release create v1.0 dist/app.tar.gz } # $ MISSING: Alert
-      - { run: gh release create v1.1 app.tar.gz } # $ MISSING: Alert
-      - { run: gh release create v1.2 --title Release app.tar.gz } # $ MISSING: Alert
-      - { run: gh release create v1.3 --title "Release name" app.tar.gz } # $ MISSING: Alert
+      - { uses: goreleaser/goreleaser-action@v6, with: { version: v1.26.2, args: release --skip-publish=true --skip-publish=false } } # $ Alert
+      - { uses: goreleaser/goreleaser-action@v6, with: { args: "release --skip=validate,announce" } } # $ Alert
+      - { uses: goreleaser/goreleaser-action@v6, with: { args: 'release --config="configs/check --skip=publish local.yml"' } } # $ Alert
+      - { run: gh release upload v1.0 dist/app.tar.gz } # $ Alert
+      - { run: gh release create v1.0 dist/app.tar.gz } # $ Alert
+      - { run: gh release create v1.1 app.tar.gz } # $ Alert
+      - { run: gh release create v1.2 --title Release app.tar.gz } # $ Alert
+      - { run: gh release create v1.3 --title "Release name" app.tar.gz } # $ Alert
       - run: gh release create v1.4 --title "Release name"
       - run: gh release create v1.5 --repo owner/repo
       - run: gh release create v1.6 --title Release --repo owner/repo
       - run: gh release create --generate-notes v2.0.0
       - run: gh release create ${{ github.ref_name }} --verify-tag
       - run: gh release create -F release-notes.md -R owner/repo v2.0.0
-      - { run: gh release create v2 SHA256SUMS } # $ MISSING: Alert
+      - { run: gh release create v2 SHA256SUMS } # $ Alert
       - { run: 'gh release create --repo=owner/repo --title="Release name" ${{ github.ref_name }} --latest=false "dist/app file#App" -p' } # $ MISSING: Alert
       - { run: 'gh release create -dt "Release name" v2 -- -artifact' } # $ MISSING: Alert
       - { run: "gh release create v2 # dist/app.tar.gz" }
       - run: gh release create app/v1.2.0 --generate-notes
       - run: gh release create "release/$VERSION" --notes "See docs/CHANGELOG.md"
-      - { run: gh release create app/v1.2.0 dist/app.tar.gz } # $ MISSING: Alert
+      - { run: gh release create app/v1.2.0 dist/app.tar.gz } # $ Alert
       - { run: gh release create v2 --draft dist/app.tar.gz } # $ MISSING: Alert
-      - { run: gh release create v2 --prerelease=true dist/app.tar.gz } # $ MISSING: Alert
+      - { run: gh release create v2 --prerelease=true dist/app.tar.gz } # $ Alert
   release-shell-arguments:
     runs-on: ubuntu-latest
     steps:
@@ -108,8 +108,8 @@ jobs:
       - run: gh release create v1.0 < logs/release.txt
       - run: gh release create v1.0 --notes-file release\ notes/changelog.md
       - run: gh release create v1.0 --notes-file=release\ notes/changelog.md
-      - { run: 'gh release create v1.0 dist/app.tar.gz > logs/release.txt' } # $ MISSING: Alert
-      - { run: 'gh release create v1.0 dist/app.tar.gz>logs/release.txt' } # $ MISSING: Alert
-      - { run: 'gh release create v1.0 > logs/release.txt dist/app.tar.gz' } # $ MISSING: Alert
-      - { run: 'gh release create v1.0 --notes-file release\ notes/changelog.md dist/app.tar.gz' } # $ MISSING: Alert
-      - { run: 'gh release create v1.0 dist/my\ app.tar.gz' } # $ MISSING: Alert
+      - { run: 'gh release create v1.0 dist/app.tar.gz > logs/release.txt' } # $ Alert
+      - { run: 'gh release create v1.0 dist/app.tar.gz>logs/release.txt' } # $ Alert
+      - { run: 'gh release create v1.0 > logs/release.txt dist/app.tar.gz' } # $ Alert
+      - { run: 'gh release create v1.0 --notes-file release\ notes/changelog.md dist/app.tar.gz' } # $ Alert
+      - { run: 'gh release create v1.0 dist/my\ app.tar.gz' } # $ Alert
