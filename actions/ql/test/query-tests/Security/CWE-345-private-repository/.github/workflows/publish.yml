@@ -1,0 +1,12 @@
+name: Publish from a private repository
+on: push
+permissions:
+  contents: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - run: npm publish
+      - run: pnpm publish
+      - { run: docker push ghcr.io/example/app } # $ Alert
+      - { run: gh release upload v1 dist/app.tar.gz } # $ Alert

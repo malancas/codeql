@@ -1,0 +1,14 @@
+name: GitHub attestations do not replace npm provenance
+on: workflow_dispatch
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - { run: npm publish } # $ MISSING: Alert
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dist/*.tgz
+  external:
+    uses: vendor/workflows/.github/workflows/attest.yml@v1
+    permissions:
+      id-token: write
