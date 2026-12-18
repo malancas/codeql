@@ -1,0 +1,13 @@
+name: Trusted publisher with a restricted job
+on:
+  workflow_call:
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - run: npm publish
+  restricted:
+    permissions: {}
+    runs-on: ubuntu-latest
+    steps:
+      - run: npm publish # $ MISSING: Alert

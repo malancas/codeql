@@ -1,0 +1,70 @@
+name: npm trusted publishing
+on: workflow_dispatch
+jobs:
+  job-oidc:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - run: npm publish
+      - { run: npm publish --provenance=false } # $ MISSING: Alert
+      - { run: npm publish --no-provenance } # $ MISSING: Alert
+      - { run: pnpm publish }
+      - { run: pnpm publish --no-provenance } # $ MISSING: Alert
+      - run: npm publish --registry=https://registry.npmjs.org
+      - { run: npm publish --registry=https://registry.npmjs.org --no-provenance } # $ MISSING: Alert
+  job-read-only:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: read
+    steps:
+      - { run: npm publish } # $ MISSING: Alert
+      - { run: npm publish --registry=https://registry.npmjs.org } # $ MISSING: Alert
+  job-default:
+    runs-on: ubuntu-latest
+    steps:
+      - { run: npm publish } # $ MISSING: Alert
+  job-env:
+    runs-on: ubuntu-latest
+    env:
+      NPM_CONFIG_PROVENANCE: true
+    steps:
+      - { run: npm publish }
+      - { run: pnpm publish --no-provenance } # $ MISSING: Alert
+  job-config:
+    runs-on: ubuntu-latest
+    steps:
+      - { run: npm publish, env: { npm_config_provenance: "true" } }
+      - { run: npm publish, env: { NPM_CONFIG_PROVENANCE: "false" } } # $ MISSING: Alert
+      - { run: "npm config set provenance true\nnpm publish\n" }
+  job-registries:
+    runs-on: ubuntu-latest
+    steps:
+      - { run: npm publish, env: { NPM_CONFIG_REGISTRY: "https://npm.pkg.github.com" } }
+      - { run: npm publish --registry=https://npm.pkg.github.com }
+      - { run: npm publish --registry http://localhost:4873 }
+      - { run: pnpm publish --registry=http://127.0.0.1:4873/ }
+      - { run: npm publish --registry https://registry.npmjs.org } # $ MISSING: Alert
+  job-env-precedence:
+    runs-on: ubuntu-latest
+    env:
+      NPM_CONFIG_PROVENANCE: true
+    steps:
+      - { run: npm publish, env: { NPM_CONFIG_PROVENANCE: false } } # $ MISSING: Alert
+      - run: npm publish
+  job-registry-precedence:
+    runs-on: ubuntu-latest
+    env:
+      NPM_CONFIG_REGISTRY: https://npm.pkg.github.com
+    steps:
+      - { run: npm publish, env: { NPM_CONFIG_REGISTRY: https://registry.npmjs.org } } # $ MISSING: Alert
+      - { run: npm publish --registry=https://registry.npmjs.org } # $ MISSING: Alert
+      - run: npm publish
+  job-cli-registry:
+    runs-on: ubuntu-latest
+    env:
+      NPM_CONFIG_REGISTRY: https://registry.npmjs.org
+    steps:
+      - run: npm publish --registry=https://npm.pkg.github.com
+      - { run: npm publish } # $ MISSING: Alert

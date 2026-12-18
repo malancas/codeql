@@ -1,0 +1,9 @@
+name: npm trusted publishing with workflow permissions
+on: workflow_dispatch
+permissions:
+  id-token: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - run: npm publish

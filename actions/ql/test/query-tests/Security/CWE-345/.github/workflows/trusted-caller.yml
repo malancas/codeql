@@ -1,0 +1,7 @@
+name: Call trusted publisher with OIDC
+on: workflow_dispatch
+jobs:
+  publish:
+    permissions:
+      id-token: write
+    uses: ./.github/workflows/trusted.yml

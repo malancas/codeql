@@ -113,3 +113,35 @@ jobs:
       - { run: 'gh release create v1.0 > logs/release.txt dist/app.tar.gz' } # $ Alert
       - { run: 'gh release create v1.0 --notes-file release\ notes/changelog.md dist/app.tar.gz' } # $ Alert
       - { run: 'gh release create v1.0 dist/my\ app.tar.gz' } # $ Alert
+  npm:
+    runs-on: ubuntu-latest
+    steps:
+      - { run: npm publish } # $ MISSING: Alert
+      - run: pnpm publish --provenance
+      - run: npm publish --provenance
+      - { run: npm publish --provenance=false } # $ MISSING: Alert
+      - run: npm publish --provenance=true
+      - { run: pnpm publish --provenance-file=not-a-flag } # $ MISSING: Alert
+      - { run: "npm publish --provenance\npnpm publish\n" } # $ MISSING: Alert
+      - run: |
+          # npm publish
+          echo 'npm publish'
+          ./publish.sh
+      - { run: npm publish --provenance --no-provenance } # $ MISSING: Alert
+      - { run: npm --ignore-scripts publish } # $ MISSING: Alert
+      - run: npm --ignore-scripts publish --provenance
+      - run: npm publish --dry-run
+      - run: pnpm --dry-run publish
+      - run: npm publish --dry-run=true
+      - { run: pnpm publish --dry-run=false } # $ MISSING: Alert
+      - { run: npm --dry-run false publish } # $ MISSING: Alert
+      - { run: npm --dry-run publish --no-dry-run } # $ MISSING: Alert
+      - run: pnpm --dry-run=false publish --dry-run
+      - { run: npm publish --userconfig "config --dry-run" } # $ MISSING: Alert
+      - { run: npm publish -- --dry-run } # $ MISSING: Alert
+      - { run: "pnpm publish # --dry-run" } # $ MISSING: Alert
+      - { run: npm --prefix packages/pkg publish } # $ MISSING: Alert
+      - { run: npm --ignore-scripts -C "packages/my package" -w @example/pkg publish } # $ MISSING: Alert
+      - { run: pnpm --dir packages --filter @example/pkg publish } # $ MISSING: Alert
+      - run: npm --prefix publish
+      - run: npm --prefix packages/pkg publish --dry-run

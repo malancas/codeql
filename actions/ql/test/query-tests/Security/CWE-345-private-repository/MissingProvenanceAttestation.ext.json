@@ -1,0 +1,24 @@
+{
+  "extensions": [
+    {
+      "addsTo": {
+        "pack": "codeql/actions-all",
+        "extensible": "provenanceRequiredDataModel"
+      },
+      "data": [
+        ["container"],
+        ["release"],
+        ["npm"]
+      ]
+    },
+    {
+      "addsTo": {
+        "pack": "codeql/actions-all",
+        "extensible": "repositoryDataModel"
+      },
+      "data": [
+        ["private", "main"]
+      ]
+    }
+  ]
+}
