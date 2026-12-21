@@ -2,7 +2,7 @@
 
 A provenance attestation records which repository and workflow built an artifact, so consumers can verify where it came from before they use it. This query flags workflow steps that publish an artifact when it doesn't detect the provenance required for that type of artifact in the workflows it analyzes.
 
-The query is opt-in. It reports nothing unless a data extension for the `provenanceRequiredDataModel` extensible predicate lists the artifact types that must have provenance. Each supported type has a fixed provenance requirement:
+The query is opt-in. It reports nothing unless a data extension for the `provenanceRequiredDataModel` extensible predicate lists the artifact types that must have provenance. The `codeql/require-provenance-attestation` model pack lists every supported type. Each type has a fixed provenance requirement:
 
 - `container`: container images need a GitHub artifact attestation for build provenance. The query recognizes `docker push`, `docker image push`, `docker buildx build --push`, and `docker/build-push-action` when `push` is not literal `false` or `outputs` sets `push=true`. Pushes to registries on `localhost` or `127.0.0.1` are ignored.
 
