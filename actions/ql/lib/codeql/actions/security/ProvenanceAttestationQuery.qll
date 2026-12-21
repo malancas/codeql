@@ -98,30 +98,48 @@ private predicate mentionsLocalRegistry(string text) {
   text.regexpMatch("(?is)(?:.*[\\s,=\"'/])?(?:localhost|127\\.0\\.0\\.1)[:/].*")
 }
 
+/** Gets a regular expression matching the start of a `docker` command, optionally run with `sudo`. */
+private string dockerCommandPrefix() { result = "(?i)^\\s*(?:sudo\\s+(?:-\\S+\\s+)*)?docker\\s+" }
+
 /**
  * Holds if `command` in `step` pushes an image with `docker push` or `docker image push`.
  * Pushes to a registry on the runner are ignored.
  */
 private predicate isDockerPushCommand(Run step, string command) {
   command = step.getScript().getACommand() and
-  command.regexpMatch("(?i)^\\s*docker\\s+(?:image\\s+)?push\\b.*") and
+  command.regexpMatch(dockerCommandPrefix() + "(?:image\\s+)?push\\b.*") and
   not mentionsLocalRegistry(command)
 }
 
 /**
- * Holds if `command` in `step` builds and pushes an image with `docker buildx build --push`.
- * Pushes to a registry on the runner are ignored.
+ * Holds if `command` in `step` builds and pushes an image with `docker buildx build`, using
+ * `--push` or an `--output` that exports to a registry. Pushes to a registry on the runner are
+ * ignored.
  */
 private predicate isBuildxPushCommand(Run step, string command) {
   command = step.getScript().getACommand() and
-  command.regexpMatch("(?i)^\\s*docker\\s+buildx\\s+build\\b.*\\s--push(?:=true)?(?:\\s|$).*") and
+  command.regexpMatch(dockerCommandPrefix() + "buildx\\s+build\\b.*") and
+  (
+    command.regexpMatch("(?i).*\\s--push(?:=true)?(?:\\s|$).*")
+    or
+    command
+        .regexpMatch("(?i).*\\s(?:--output|-o)(?:=|\\s+)[\"']?\\S*(?:type=registry|push=true)\\b.*")
+  ) and
   not mentionsLocalRegistry(command)
+}
+
+/** Holds if `step` sets `tags` and every tag is on a registry on the runner. */
+private predicate onlyTagsLocalRegistry(UsesStep step) {
+  step.getArgument("tags").trim() != "" and
+  forall(string tag | tag = step.getArgument("tags").regexpFind("[^,\\s]+", _, _) |
+    mentionsLocalRegistry(tag)
+  )
 }
 
 /**
  * Holds if `step` uses `docker/build-push-action` to push an image, because `push` is set to a
- * value other than literal `false` or `outputs` sets `push=true`. Pushes to a registry on the
- * runner are ignored.
+ * value other than literal `false` or `outputs` exports to a registry. Pushes where every tag,
+ * or the `outputs` image name, is on a registry on the runner are ignored.
  */
 private predicate isBuildPushActionPush(UsesStep step) {
   step.getCallee().toLowerCase() = "docker/build-push-action" and
@@ -130,9 +148,11 @@ private predicate isBuildPushActionPush(UsesStep step) {
       not push = ["", "false"]
     )
     or
-    step.getArgument("outputs").regexpMatch("(?is).*\\bpush\\s*=\\s*true\\b.*")
+    step.getArgument("outputs")
+        .regexpMatch("(?is).*\\b(?:push\\s*=\\s*true|type\\s*=\\s*registry)\\b.*")
   ) and
-  not mentionsLocalRegistry(step.getArgument(["tags", "outputs"]))
+  not onlyTagsLocalRegistry(step) and
+  not mentionsLocalRegistry(step.getArgument("outputs"))
 }
 
 /** Gets the type of an artifact published by `step`. */

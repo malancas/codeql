@@ -20,6 +20,9 @@ jobs:
       - run: docker pushd
       - run: docker push localhost:5000/example/app:test
       - run: docker push 127.0.0.1:5000/example/app
+      - { run: "sudo docker push ghcr.io/example/app:latest" } # $ Alert
+      - { run: "sudo -E docker image push ghcr.io/example/app:latest" } # $ Alert
+      - run: sudo docker push localhost:5000/example/app
   buildx:
     runs-on: ubuntu-latest
     steps:
@@ -47,9 +50,25 @@ jobs:
           outputs: type=image,name=ghcr.io/example/app,push=false
       - { uses: docker/build-push-action@v6, with: { push: true, tags: "localhost:5000/example/app:test" } }
       - { uses: docker/build-push-action@v6, with: { push: true, tags: ghcr.io/example/app } } # $ Alert
+      - {
+          uses: docker/build-push-action@v6,
+          with: { push: true, tags: "localhost:5000/example/app:test\nghcr.io/example/app:latest" },
+        } # $ Alert
+      - {
+          uses: docker/build-push-action@v6,
+          with: { push: true, tags: "localhost:5000/example/app:a,127.0.0.1:5000/example/app:b" },
+        }
+      - { uses: docker/build-push-action@v6, with: { outputs: "type=registry" } } # $ Alert
+      - uses: docker/build-push-action@v6
+        with:
+          outputs: type=docker
       - { run: "docker buildx build --push -t ghcr.io/example/app:latest ." } # $ Alert
       - { run: docker buildx build --push=true . } # $ Alert
       - run: docker buildx build --push=false .
       - run: docker buildx build --load -t ghcr.io/example/app .
       - { run: docker buildx build --push -t 127.0.0.1:5000/example/app . }
       - { run: docker buildx build --push --provenance=mode=max -t ghcr.io/example/app . } # $ Alert
+      - { run: "docker buildx build --output type=registry -t ghcr.io/example/app ." } # $ Alert
+      - { run: "docker buildx build -o type=image,name=ghcr.io/example/app,push=true ." } # $ Alert
+      - { run: sudo docker buildx build --push -t ghcr.io/example/app . } # $ Alert
+      - run: docker buildx build --output type=local,dest=out .

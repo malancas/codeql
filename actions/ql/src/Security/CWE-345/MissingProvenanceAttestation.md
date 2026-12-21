@@ -4,7 +4,7 @@ A provenance attestation records which repository and workflow built an artifact
 
 The query is opt-in. It reports nothing unless a data extension for the `provenanceRequiredDataModel` extensible predicate lists the artifact types that must have provenance. Each supported type has a fixed provenance requirement:
 
-- `container`: container images need a GitHub artifact attestation for build provenance. The query recognizes `docker push`, `docker image push`, `docker buildx build --push`, and `docker/build-push-action` when `push` is not literal `false` or `outputs` sets `push=true`. Pushes to registries on `localhost` or `127.0.0.1` are ignored.
+- `container`: container images need a GitHub artifact attestation for build provenance. The query recognizes `docker push`, `docker image push`, and `docker buildx build` with `--push` or an `--output` that exports to a registry, including when run with `sudo`, and `docker/build-push-action` when `push` is not literal `false` or `outputs` sets `push=true` or `type=registry`. Pushes to registries on `localhost` or `127.0.0.1` are ignored; a `docker/build-push-action` step is only ignored when all of its tags are on such registries.
 
 Docker Buildx can attach its own provenance to an image in the registry, for example with `provenance: mode=max`. That provenance is not a GitHub artifact attestation, so it does not satisfy this query.
 
